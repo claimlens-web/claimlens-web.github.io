@@ -1,0 +1,57 @@
+# Portable static hosting headers (Cloudflare Pages / Netlify)
+# Zero X-Frame-Options and zero restrictive CSP frame-ancestors on /bridge/*.
+
+/agent-manifest.json
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-cache
+
+/claimlens.network.json
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-cache
+
+/links.json
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-cache
+
+/agent-mcp.json
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-cache
+
+/.well-known/nsdeploy.json
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-cache
+
+/.well-known/nsdeploy-agent.json
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-cache
+
+/bridge/action-bridge.html
+  Access-Control-Allow-Origin: *
+  Content-Type: text/html; charset=utf-8
+  Cache-Control: no-cache
+
+/bridge/agent-manifest.json
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-cache
+
+/bridge/bridge-actions.js
+  Access-Control-Allow-Origin: *
+  Content-Type: text/javascript; charset=utf-8
+  Cache-Control: no-cache
+
+/*.js
+  Content-Type: text/javascript; charset=utf-8
+
+/*.mjs
+  Content-Type: text/javascript; charset=utf-8
+
+/runtime/sandbox-worker.js
+  Content-Type: text/javascript; charset=utf-8
+  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'

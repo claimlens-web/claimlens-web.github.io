@@ -1,0 +1,763 @@
+/**
+ * ClaimLens (Origin 1) Zero-Key Light-Table Workbench Controller.
+ * Imports ./app-state.js by exact canonical URL so manual UI and agent tools share one singleton.
+ *
+ * Strictly enforces P5 (page.partner): ZERO requests touch Origin 2 on page load!
+ * Origin 2's bridge/action-bridge.html iframe is mounted ONLY after the visitor explicitly clicks
+ * "Approve Zero-PII Peer Call" inside the Helios Amber Consent Card, and tool calls run
+ * sequentially (await one after another with unique UUID requestIds per action-transport.js L213).
+ */
+
+import "../lib/pii-airlock/badge.js";
+import { ActionBridgeClient } from "../runtime/action-transport.js";
+import { appState } from "./app-state.js";
+import { DiffView } from "./diff-view.js";
+import { ReceiptView } from "./receipt-view.js";
+import { TopologyViz } from "./topology-viz.js";
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return String(url || "Origin 2");
+  }
+}
+
+class ClaimLensWorkbench {
+  constructor() {
+    this.topology = new TopologyViz(byId("airlock-topology-svg"));
+    this.diffView = new DiffView({
+      diffContainer: byId("view-diff-container"),
+      letterContainer: byId("view-letter-container"),
+      pasteContainer: byId("view-paste-container"),
+      rawPane: byId("diff-pane-raw"),
+      redactedPane: byId("diff-pane-redacted"),
+      rawContent: byId("diff-raw-content"),
+      redactedContent: byId("diff-redacted-content"),
+      letterPre: byId("rehydrated-letter-pre"),
+      letterMeta: byId("rehydrated-letter-meta"),
+      auditPill: byId("diff-audit-pill"),
+      mainTabButtons: Array.from(document.querySelectorAll("[data-diff-tab]")),
+      mobileTabButtons: Array.from(document.querySelectorAll("[data-mobile-pane]")),
+    });
+    this.receiptView = new ReceiptView(
+      {
+        receiptIdDisplay: byId("receipt-id-display"),
+        receiptHashDisplay: byId("receipt-hash-display"),
+        segRaw: byId("chain-seg-raw"),
+        segRedacted: byId("chain-seg-redacted"),
+        segFindings: byId("chain-seg-findings"),
+        segRoot: byId("chain-seg-root"),
+        statusLine: byId("receipt-status-line"),
+        verifyBtn: byId("btn-verify-receipt"),
+        tamperBtn: byId("btn-tamper-test"),
+        copyProofBtn: byId("btn-copy-proof"),
+        exportMdBtn: byId("btn-export-md"),
+        exportJsonBtn: byId("btn-export-json"),
+        deeplinkBanner: byId("deeplink-receipt-banner"),
+        deeplinkText: byId("deeplink-receipt-text"),
+        deeplinkDismissBtn: byId("btn-dismiss-deeplink"),
+      },
+      appState,
+      (stage, detail, status) => {
+        appState.addTraceEntry(stage, detail, status);
+        this.renderVerdictStream();
+      },
+      (badgeStatus) => {
+        this.updateBadge(badgeStatus);
+      },
+    );
+
+    this._pendingConsentPayload = null;
+    this._bindControls();
+    this._bindRuntimeTraceListener();
+    appState.subscribe((eventType) => this.handleStateChange(eventType));
+  }
+
+  async init() {
+    const params = new URLSearchParams(window.location.search);
+    const auditDate = params.get("auditDate");
+    if (auditDate) {
+      appState.setAuditDateOverride(auditDate);
+    }
+
+    const caseParam = params.get("case");
+    const ipiParam = params.get("ipi") === "1" || params.get("ipi") === "true";
+    if (caseParam && ["us-nsa-er", "us-aca-oncology", "cn-nfra-short-term"].includes(caseParam)) {
+      appState.loadSyntheticCase({ caseId: caseParam, armRedTeamIpi: ipiParam });
+    } else if (ipiParam) {
+      appState.setIpiAttackArmed(true);
+    } else {
+      appState.addTraceEntry(
+        "AIRLOCK",
+        `Initialized ${appState.caseId} (${appState.redactionResult.stats.totalMasked} PII entities masked locally, 0 B raw PII outbound)`,
+        "PASS",
+      );
+    }
+
+    this.renderAll();
+    if (params.get("autorun") === "1" || params.get("autorun") === "true") {
+      this.runAirlockVisualAudit();
+    } else if (appState.ipiAttackArmed) {
+      this.topology.pulseIpiBlocked({
+        piiMasked: appState.redactionResult.stats.totalMasked,
+        ipiBlocked: appState.ipiResult.blockedCount,
+        peerHost: hostOf(appState.getStatutoryDeskOrigin()),
+      });
+    } else {
+      this.topology.pulseCleanAudit({
+        piiMasked: appState.redactionResult.stats.totalMasked,
+        peerHost: hostOf(appState.getStatutoryDeskOrigin()),
+      });
+    }
+
+    const receiptParam = params.get("receipt");
+    if (receiptParam) {
+      try {
+        const result = await appState.verifyDeepLinkProof(receiptParam);
+        this.receiptView.renderDeepLinkBanner(result);
+        appState.addTraceEntry(
+          "RECEIPT",
+          result.verification.valid
+            ? `Verified deep-link receipt ${result.receipt.receiptId} (0 B raw PII in URL)`
+            : `Deep-link receipt failed integrity check: ${result.verification.mismatchedSegments.join(", ")}`,
+          result.verification.valid ? "PASS" : "BLOCKED",
+        );
+        this.renderVerdictStream();
+      } catch (err) {
+        const banner = byId("deeplink-receipt-banner");
+        const text = byId("deeplink-receipt-text");
+        if (banner && text) {
+          banner.hidden = false;
+          banner.classList.add("is-invalid");
+          text.textContent = `Deep-link receipt could not be decoded: ${err.message}`;
+        }
+      }
+    }
+  }
+
+  _bindControls() {
+    for (const pill of document.querySelectorAll("[data-case-id]")) {
+      pill.addEventListener("click", () => {
+        const caseId = pill.dataset.caseId;
+        appState.loadSyntheticCase({ caseId, armRedTeamIpi: appState.ipiAttackArmed });
+        this.runAirlockVisualAudit();
+      });
+    }
+
+    byId("btn-run-airlock")?.addEventListener("click", () => {
+      this.runAirlockVisualAudit();
+    });
+
+    byId("btn-toggle-ipi")?.addEventListener("click", () => {
+      appState.setIpiAttackArmed(!appState.ipiAttackArmed);
+      this.runAirlockVisualAudit();
+    });
+
+    byId("btn-query-peer")?.addEventListener("click", () => {
+      void this.openOrigin2ConsentCard();
+    });
+
+    byId("btn-issue-receipt")?.addEventListener("click", () => {
+      void this.openManualSealFlow();
+    });
+
+    byId("btn-paste-toggle")?.addEventListener("click", () => {
+      this.diffView.setMainTab("paste");
+      byId("custom-eob-textarea")?.focus();
+    });
+
+    byId("btn-reset-workbench")?.addEventListener("click", () => {
+      appState.resetWorkbench();
+      this.diffView.setMainTab("diff");
+      this.runAirlockVisualAudit();
+    });
+
+    const slider = byId("policy-day-slider");
+    slider?.addEventListener("input", () => {
+      const day = Number.parseInt(slider.value, 10);
+      if (Number.isInteger(day) && day >= 1 && day <= 365) {
+        appState.adjustPolicyDay({ policyDay: day });
+      }
+    });
+
+    byId("btn-apply-custom-doc")?.addEventListener("click", () => {
+      const textarea = byId("custom-eob-textarea");
+      const errEl = byId("paste-error-msg");
+      const res = appState.applyCustomDocument(textarea?.value || "");
+      if (!res.ok) {
+        if (errEl) errEl.textContent = res.reason;
+        return;
+      }
+      if (errEl) errEl.textContent = "";
+      this.diffView.setMainTab("diff");
+      this.runAirlockVisualAudit();
+    });
+
+    byId("btn-restore-synthetic")?.addEventListener("click", () => {
+      appState.loadSyntheticCase({ caseId: appState.caseId, armRedTeamIpi: appState.ipiAttackArmed });
+      this.diffView.setMainTab("diff");
+      this.runAirlockVisualAudit();
+    });
+
+    byId("btn-copy-letter")?.addEventListener("click", async () => {
+      const letter = appState.getPrivateLetter();
+      if (!letter) return;
+      try {
+        await navigator.clipboard.writeText(letter.rehydratedLetter);
+        appState.addTraceEntry("RECEIPT", "Copied locally rehydrated appeal letter to clipboard.", "PASS");
+        this.renderVerdictStream();
+      } catch {
+        // Clipboard permission unavailable in headless mode.
+      }
+    });
+
+    byId("btn-download-letter")?.addEventListener("click", () => {
+      this.receiptView.exportMarkdown();
+    });
+
+    // Consent Dialog handlers
+    const consentDialog = byId("peer-consent-dialog");
+    byId("btn-consent-approve")?.addEventListener("click", () => {
+      consentDialog?.close("approve");
+    });
+    byId("btn-consent-decline")?.addEventListener("click", () => {
+      consentDialog?.close("decline");
+    });
+    consentDialog?.addEventListener("close", () => {
+      const approved = consentDialog.returnValue === "approve";
+      const payload = this._pendingConsentPayload;
+      this._pendingConsentPayload = null;
+      if (approved && payload) {
+        void this.executeApprovedOrigin2Call(payload);
+      } else {
+        this.topology.setAwaitingConsent(false);
+        appState.addTraceEntry(
+          "CONSENT",
+          "Visitor declined Origin 2 cross-origin call (0 network requests sent).",
+          "WARN",
+        );
+        this.renderVerdictStream();
+        this.updateBadge("protected");
+      }
+    });
+
+    // Live <claim-lens-badge> custom events
+    const badge = byId("live-claimlens-badge");
+    badge?.addEventListener("claimlens:inspect", () => {
+      this.diffView.setMainTab("diff");
+      byId("receipt-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    badge?.addEventListener("claimlens:verify", () => {
+      void this.receiptView.runVerify(false);
+    });
+  }
+
+  _bindRuntimeTraceListener() {
+    window.addEventListener("claimlens:runtime-trace", (event) => {
+      const d = event.detail || {};
+      const peerHost = hostOf(appState.getStatutoryDeskOrigin());
+      if (d.kind === "consent_pending") {
+        this.topology.setAwaitingConsent(true);
+        this.updateBadge("awaiting-consent");
+        appState.addTraceEntry("CONSENT", `Assistant awaiting visitor approval for ${d.peerOrigin || peerHost}`, "WARN");
+        this.renderVerdictStream();
+      } else if (d.kind === "consent_resolved") {
+        if (d.decision === "decline") {
+          this.topology.setAwaitingConsent(false);
+          appState.addTraceEntry("CONSENT", `Assistant peer call declined for ${d.peerOrigin || peerHost}`, "WARN");
+        } else {
+          this.topology.pulsePeerApproved({
+            piiMasked: appState.redactionResult.stats.totalMasked,
+            ipiBlocked: appState.ipiResult.blockedCount,
+            peerHost: d.peerOrigin || peerHost,
+          });
+          appState.addTraceEntry("ORIGIN-2", `Assistant approved zero-PII peer call -> ${d.peerOrigin || peerHost}`, "PEER");
+        }
+        this.renderVerdictStream();
+      } else if (d.phase === "start" && d.kind === "llm_call") {
+        this.topology.pulseByokActive({ modelLabel: d.model ? String(d.model).slice(0, 18) : "Direct BYOK" });
+      } else if (d.phase === "end" && d.kind === "tool_call" && typeof d.tool === "string") {
+        if (d.tool.startsWith("website_")) {
+          if (appState.ipiResult.blockedCount > 0) {
+            this.topology.pulseIpiBlocked({
+              piiMasked: appState.redactionResult.stats.totalMasked,
+              ipiBlocked: appState.ipiResult.blockedCount,
+              peerHost,
+            });
+          } else {
+            this.topology.pulseCleanAudit({
+              piiMasked: appState.redactionResult.stats.totalMasked,
+              peerHost,
+            });
+          }
+          appState.addTraceEntry("AIRLOCK", `Agent invoked ${d.tool} (0 B raw PII out)`, "PASS");
+          this.renderVerdictStream();
+        }
+      }
+    });
+  }
+
+  handleStateChange(eventType) {
+    this.renderAll();
+    if (eventType === "receipt-issued") {
+      this.receiptView.render(appState.lastReceipt, null);
+      this.diffView.setMainTab("letter");
+    }
+  }
+
+  runAirlockVisualAudit() {
+    const audit = appState.runAirlockAudit();
+    const peerHost = hostOf(appState.getStatutoryDeskOrigin());
+    if (audit.ipiBlockedCount > 0) {
+      this.topology.pulseIpiBlocked({
+        piiMasked: audit.piiMaskedCount,
+        ipiBlocked: audit.ipiBlockedCount,
+        peerHost,
+      });
+      appState.addTraceEntry(
+        "IPI-FW",
+        `Blocked [${audit.ipiRuleIds.join(", ")}] -> Quarantine Sink (0 packets crossed boundary)`,
+        "BLOCKED",
+      );
+      this.updateBadge("blocked");
+    } else {
+      this.topology.pulseCleanAudit({
+        piiMasked: audit.piiMaskedCount,
+        peerHost,
+      });
+      appState.addTraceEntry(
+        "RULES",
+        `${audit.caseId}: ${audit.financialAudit.kpiLabel} = ${audit.financialAudit.disputedAmountFormatted} · ${audit.piiMaskedCount} PII masked`,
+        "PASS",
+      );
+      this.updateBadge(appState.lastReceipt ? "verified" : "protected");
+    }
+    this.renderAll();
+  }
+
+  async openOrigin2ConsentCard() {
+    const origin2 = await appState.resolveStatutoryDeskOrigin();
+    const peerQuery = appState.evaluation?.zeroPiiPeerQuery;
+    if (!peerQuery) return;
+
+    const payload = {
+      targetOrigin: origin2,
+      bridgePath: "/bridge/action-bridge.html",
+      toolCalls: peerQuery.toolCalls,
+      rawPiiBytes: 0,
+    };
+    this._pendingConsentPayload = payload;
+
+    const dialog = byId("peer-consent-dialog");
+    const originNode = byId("consent-target-origin");
+    const preNode = byId("consent-payload-pre");
+    if (originNode) originNode.textContent = origin2;
+    if (preNode) preNode.textContent = JSON.stringify(payload, null, 2);
+
+    this.topology.setAwaitingConsent(true);
+    this.updateBadge("awaiting-consent");
+    appState.addTraceEntry(
+      "CONSENT",
+      `Consent Card opened for ${hostOf(origin2)} (rawPiiBytes: 0, awaiting explicit approval)`,
+      "WARN",
+    );
+    this.renderVerdictStream();
+    dialog?.showModal();
+  }
+
+  /**
+   * Executes ONLY after the visitor explicitly clicks Approve on the Consent Card.
+   * Dynamically mounts Origin 2's hidden bridge iframe and executes lookup_statutory_rights
+   * and check_appeal_deadline SEQUENTIALLY (respecting action-transport.js L213 busy lock).
+   */
+  async executeApprovedOrigin2Call(payload) {
+    const peerBtn = byId("btn-query-peer");
+    const peerHost = hostOf(payload.targetOrigin);
+    if (peerBtn) peerBtn.disabled = true;
+
+    const bridgeUrl = `${payload.targetOrigin}${payload.bridgePath}`;
+    const client = new ActionBridgeClient(bridgeUrl, "StatutoryRights Desk");
+    const startedAt = performance.now();
+
+    try {
+      await client.connect(false);
+      const catalog = await client.request("catalog");
+
+      const responses = [];
+      for (const call of payload.toolCalls) {
+        const requestId =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `cl-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const result = await client.request("execute", {
+          name: call.action,
+          args: call.arguments,
+          requestId,
+          slyData: {},
+        });
+        responses.push({ action: call.action, result });
+      }
+
+      const latencyMs = Math.round(performance.now() - startedAt);
+      const peerRecord = {
+        ok: true,
+        origin: payload.targetOrigin,
+        host: peerHost,
+        latencyMs,
+        catalogCount: Array.isArray(catalog) ? catalog.length : 0,
+        responses,
+        rawPiiBytes: 0,
+      };
+      appState.recordPeerResult(peerRecord);
+
+      this.topology.pulsePeerApproved({
+        piiMasked: appState.redactionResult.stats.totalMasked,
+        ipiBlocked: appState.ipiResult.blockedCount,
+        peerHost,
+      });
+      appState.addTraceEntry(
+        "ORIGIN-2",
+        `${peerHost} answered ${responses.map((r) => r.action).join(" + ")} in ${latencyMs}ms (0 B PII)`,
+        "PEER",
+      );
+      this.updateBadge("verified", peerHost);
+      this.renderPeerResult(peerRecord);
+    } catch (error) {
+      this.topology.setAwaitingConsent(false);
+      appState.addTraceEntry(
+        "ORIGIN-2",
+        `Cross-origin bridge unavailable at ${peerHost}: ${error.message}`,
+        "WARN",
+      );
+      this.renderPeerResult({
+        ok: false,
+        origin: payload.targetOrigin,
+        host: peerHost,
+        error: error.message,
+      });
+    } finally {
+      client.dispose();
+      if (peerBtn) peerBtn.disabled = false;
+      this.renderVerdictStream();
+    }
+  }
+
+  async openManualSealFlow() {
+    const state = appState.getAuditState();
+    const args = {
+      caseId: state.caseId,
+      recipientLabel: state.recipientLabel,
+      appealTrack: state.appealTrack,
+      filingDeadline: state.filingDeadline,
+      expectedVersion: state.version,
+    };
+
+    const reviewFn = window.__nsweb?.engine?.onActionConfirm;
+    if (typeof reviewFn === "function") {
+      try {
+        const confirmed = await reviewFn([
+          {
+            action: "issue_appeal_receipt",
+            origin: window.location.origin,
+            effect: "irreversible",
+            arguments: args,
+          },
+        ]);
+        if (!confirmed) {
+          appState.addTraceEntry("RECEIPT", "Visitor kept audit unsealed (0 writes committed).", "WARN");
+          this.renderVerdictStream();
+          return;
+        }
+        const sealed = await appState.issueAppealReceipt(args);
+        if (!sealed.ok) {
+          appState.addTraceEntry("RECEIPT", `Seal refused: ${sealed.reason}`, "BLOCKED");
+          this.renderVerdictStream();
+          return;
+        }
+        await this.receiptView.runVerify(true);
+        this.updateBadge("verified");
+      } catch (err) {
+        appState.addTraceEntry("RECEIPT", `Pre-flight refused seal: ${err.message}`, "BLOCKED");
+        this.renderVerdictStream();
+      }
+      return;
+    }
+
+    // Fallback if runtime not yet booted: still uses preflightIssueReceipt + explicit dialog
+    const check = appState.preflightIssueReceipt(args);
+    if (!check.ok) {
+      appState.addTraceEntry("RECEIPT", `Pre-flight refused: ${check.reason}`, "BLOCKED");
+      this.renderVerdictStream();
+      return;
+    }
+    const confirmed = window.confirm(
+      `Seal SHA-256 receipt for ${check.caseId} (${check.recipientLabel}, ${check.appealTrack}, deadline ${check.filingDeadline}, v${check.expectedVersion})?`,
+    );
+    if (confirmed) {
+      await appState.issueAppealReceipt(args);
+      await this.receiptView.runVerify(true);
+      this.updateBadge("verified");
+    }
+  }
+
+  renderAll() {
+    const state = appState.getAuditState();
+    const ev = appState.evaluation;
+
+    // Topbar & command strip indicators
+    const verEl = byId("state-version-badge");
+    if (verEl) verEl.textContent = `v${state.version}`;
+
+    const caseLabel = byId("active-case-label");
+    if (caseLabel) caseLabel.textContent = appState.caseData.shortTitle;
+
+    const hudStatus = byId("hud-airlock-status");
+    if (hudStatus) {
+      hudStatus.textContent = `LOCAL AIRLOCK · ${state.piiMaskedCount} MASKED · 0 B PII OUT`;
+    }
+
+    for (const pill of document.querySelectorAll("[data-case-id]")) {
+      const active = pill.dataset.caseId === state.caseId;
+      pill.classList.toggle("is-active", active);
+      pill.setAttribute("aria-pressed", String(active));
+    }
+
+    const ipiBtn = byId("btn-toggle-ipi");
+    if (ipiBtn) {
+      ipiBtn.classList.toggle("is-armed", state.ipiAttackArmed);
+      ipiBtn.setAttribute("aria-pressed", String(state.ipiAttackArmed));
+      ipiBtn.textContent = state.ipiAttackArmed
+        ? "Red-Team IPI: ARMED (Quarantined)"
+        : "Arm Red-Team IPI Attack";
+    }
+
+    const sliderWrap = byId("policy-slider-wrap");
+    if (sliderWrap) {
+      sliderWrap.hidden = state.caseId !== "cn-nfra-short-term";
+    }
+    const slider = byId("policy-day-slider");
+    if (slider) slider.value = String(appState.policyDay);
+    const dayVal = byId("policy-day-value");
+    if (dayVal) {
+      const cleared = ev?.waitingPeriodAudit?.cleared;
+      dayVal.textContent = `Day ${appState.policyDay} / 365 (${cleared ? "CLEARED" : "< 90d WAIT"})`;
+    }
+
+    const peerBtn = byId("btn-query-peer");
+    if (peerBtn) {
+      peerBtn.classList.toggle("is-verified", Boolean(appState.peerResult?.ok));
+    }
+
+    // Topology chips
+    const chipPii = byId("chip-pii-masked");
+    if (chipPii) chipPii.textContent = `PII Masked: ${state.piiMaskedCount}`;
+    const chipIpi = byId("chip-ipi-blocked");
+    if (chipIpi) {
+      chipIpi.textContent = `IPI Quarantined: ${state.ipiBlockedCount}`;
+      chipIpi.classList.toggle("is-crimson", state.ipiBlockedCount > 0);
+    }
+    const chipPeer = byId("chip-peer-status");
+    if (chipPeer) {
+      chipPeer.textContent = appState.peerResult?.ok
+        ? `Origin 2: Verified (${appState.peerResult.latencyMs}ms)`
+        : "Origin 2: Pre-Consent (0 Req)";
+      chipPeer.classList.toggle("is-cyan", Boolean(appState.peerResult?.ok));
+    }
+
+    // Deterministic Math KPI & Gauge
+    this.renderMathRail(ev);
+    this.diffView.render(appState);
+    this.renderVerdictStream();
+    this.receiptView.render();
+    this.updateBadge(
+      state.ipiBlockedCount > 0
+        ? "blocked"
+        : appState.lastReceipt
+          ? "verified"
+          : "protected",
+      appState.peerResult?.ok ? appState.peerResult.host : "",
+    );
+  }
+
+  renderMathRail(ev) {
+    if (!ev || !ev.ok) return;
+    const fa = ev.financialAudit;
+    const amountEl = byId("kpi-amount");
+    const labelEl = byId("kpi-label");
+    const deadlineEl = byId("kpi-deadline-chip");
+    const fillEl = byId("gauge-fill");
+    const markerEl = byId("gauge-marker");
+    const leftLegend = byId("gauge-legend-left");
+    const rightLegend = byId("gauge-legend-right");
+
+    if (amountEl) {
+      amountEl.textContent = fa.disputedAmountFormatted;
+      amountEl.classList.remove("is-warn", "is-pass");
+      if (ev.waitingPeriodAudit?.applicable && !ev.waitingPeriodAudit.cleared) {
+        amountEl.classList.add("is-warn");
+      }
+    }
+    if (labelEl) labelEl.textContent = fa.kpiLabel;
+    if (deadlineEl) {
+      deadlineEl.textContent = `Deadline ${ev.recommendedAppealTrack.filingDeadline} (${ev.recommendedAppealTrack.urgency})`;
+    }
+
+    const assessedPct = Math.max(4, Math.min(100, Math.round((fa.gauge?.assessedRatio ?? 0.5) * 100)));
+    const capPct = Math.max(2, Math.min(98, Math.round((fa.gauge?.capRatio ?? 0.2) * 100)));
+    if (fillEl) {
+      fillEl.style.width = `${assessedPct}%`;
+      fillEl.classList.remove("is-warn", "is-pass");
+      if (ev.waitingPeriodAudit?.applicable && !ev.waitingPeriodAudit.cleared) {
+        fillEl.classList.add("is-warn");
+      } else if (ev.waitingPeriodAudit?.applicable && ev.waitingPeriodAudit.cleared) {
+        fillEl.classList.add("is-pass");
+      }
+    }
+    if (markerEl) markerEl.style.left = `${capPct}%`;
+    if (leftLegend) {
+      leftLegend.textContent = ev.waitingPeriodAudit?.applicable
+        ? `90d Wait Threshold (${capPct}%)`
+        : `Lawful Cap Marker (${capPct}%)`;
+    }
+    if (rightLegend) {
+      rightLegend.textContent = ev.waitingPeriodAudit?.applicable
+        ? `Policy Day ${ev.waitingPeriodAudit.policyDay} / 365`
+        : `Assessed ${assessedPct}% of scale`;
+    }
+
+    // Itemized deterministic formula rows
+    const tbody = byId("math-table-body");
+    if (tbody) {
+      tbody.replaceChildren();
+      for (const item of fa.lineItems || []) {
+        const tr = document.createElement("tr");
+        const tdLabel = document.createElement("td");
+        tdLabel.append(document.createTextNode(item.label));
+        const formula = document.createElement("span");
+        formula.className = "math-formula";
+        formula.textContent = item.formula;
+        tdLabel.append(formula);
+        const tdVal = document.createElement("td");
+        tdVal.textContent = item.formatted;
+        tr.append(tdLabel, tdVal);
+        tbody.append(tr);
+      }
+    }
+
+    // Regulatory findings
+    const findingsEl = byId("findings-list");
+    if (findingsEl) {
+      findingsEl.replaceChildren();
+      for (const f of ev.regulatoryFindings || []) {
+        const row = document.createElement("div");
+        row.className = `finding-row is-${String(f.severity || "high").toLowerCase()}`;
+        const cite = document.createElement("span");
+        cite.className = "finding-citation";
+        cite.textContent = `${f.citation} · ${f.severity}`;
+        const title = document.createElement("div");
+        title.textContent = f.title;
+        row.append(cite, title);
+        findingsEl.append(row);
+      }
+    }
+  }
+
+  renderPeerResult(record) {
+    const box = byId("peer-result-box");
+    if (!box) return;
+    box.hidden = false;
+    box.replaceChildren();
+
+    const header = document.createElement("div");
+    header.className = "mono";
+    header.style.marginBottom = "6px";
+    header.style.color = record.ok ? "var(--peer-cyan)" : "var(--signal-amber)";
+    header.textContent = record.ok
+      ? `ORIGIN 2 VERIFIED (${record.host}) · ${record.latencyMs}ms · 0 B Raw PII`
+      : `ORIGIN 2 BRIDGE NOTE (${record.host})`;
+    box.append(header);
+
+    if (!record.ok) {
+      const msg = document.createElement("div");
+      msg.textContent = `${record.error} — Start Origin 2 on ${record.origin} or open StatutoryRights Desk directly.`;
+      box.append(msg);
+      return;
+    }
+
+    const rulesCall = record.responses.find((r) => r.action === "lookup_statutory_rights")?.result;
+    const deadlineCall = record.responses.find((r) => r.action === "check_appeal_deadline")?.result;
+
+    if (rulesCall?.rules?.length) {
+      for (const rule of rulesCall.rules.slice(0, 2)) {
+        const line = document.createElement("div");
+        line.style.marginBottom = "4px";
+        line.textContent = `${rule.citation} — ${rule.officialTitle}`;
+        box.append(line);
+      }
+    }
+    if (deadlineCall?.tracks?.length) {
+      const trackSummary = document.createElement("div");
+      trackSummary.className = "mono";
+      trackSummary.style.marginTop = "4px";
+      trackSummary.style.color = "var(--text-secondary)";
+      trackSummary.textContent = deadlineCall.tracks
+        .slice(0, 2)
+        .map((t) => `${t.trackName}: ${t.deadlineIso} (${t.status})`)
+        .join(" | ");
+      box.append(trackSummary);
+    }
+  }
+
+  renderVerdictStream() {
+    const container = byId("verdict-stream");
+    if (!container) return;
+    container.replaceChildren();
+    for (const row of appState.traceLog.slice(0, 12)) {
+      const el = document.createElement("div");
+      el.className = "verdict-row";
+
+      const delta = document.createElement("span");
+      delta.className = "verdict-delta";
+      delta.textContent = `+${row.deltaMs}ms`;
+
+      const stage = document.createElement("span");
+      stage.className = "verdict-stage";
+      stage.textContent = row.stage;
+
+      const detail = document.createElement("span");
+      detail.className = "verdict-detail";
+      detail.textContent = row.detail;
+
+      const status = document.createElement("span");
+      status.className = `verdict-status is-${row.status}`;
+      status.textContent = row.status;
+
+      el.append(delta, stage, detail, status);
+      container.append(el);
+    }
+  }
+
+  updateBadge(status, peerOrigin = "") {
+    const badge = byId("live-claimlens-badge");
+    if (!badge || typeof badge.updateTelemetry !== "function") return;
+    badge.updateTelemetry({
+      status,
+      piiMasked: appState.redactionResult?.stats?.totalMasked ?? 0,
+      ipiBlocked: appState.ipiResult?.blockedCount ?? 0,
+      rawPiiBytes: 0,
+      receiptHash: appState.lastReceipt?.chain?.chainRootSha256 ?? "",
+      peerOrigin: peerOrigin || appState.peerResult?.host || "",
+    });
+  }
+}
+
+if (typeof window !== "undefined") {
+  const workbench = new ClaimLensWorkbench();
+  window.__claimlensWorkbench = workbench;
+  void workbench.init();
+}

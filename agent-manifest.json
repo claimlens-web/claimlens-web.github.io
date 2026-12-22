@@ -1,0 +1,86 @@
+{
+  "brand": "ClaimLens Assistant",
+  "networks": [
+    {
+      "name": "claimlens",
+      "front_man": "claim_triage_concierge",
+      "hocon": "./claimlens.network.json",
+      "description": "Privacy-first medical claim denial and EOB auditor with browser-local reversible PII airlock and deterministic statutory checks.",
+      "tags": [
+        "agentified-website",
+        "healthcare",
+        "insurance-appeals",
+        "pii-airlock"
+      ],
+      "sample_queries": [
+        "Audit the current emergency claim EOB, check PII redaction status, and compute the lawful cost-sharing cap.",
+        "Load the China short-term health insurance case and check if the waiting period clears on policy day 45 vs day 112.",
+        "Ask StatutoryRights Desk for the exact ACA expedited external review and HIPAA record access deadlines for the oncology denial, then issue a verifiable appeal receipt.",
+        "Can you file this appeal directly with my insurance company or give me binding legal representation?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://statutory-rights-desk.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls StatutoryRights Desk in allowed_peers only after explicit visitor consent with zero-PII queries."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "claimlens",
+    "front_man": "claim_triage_concierge",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0A7B56"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "claimlens",
+        "front_man": "claim_triage_concierge",
+        "aliases": [
+          "claimlens",
+          "claim_triage_concierge"
+        ],
+        "url": "claimlens"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_audit_state",
+      "get_airlock_capabilities",
+      "load_synthetic_case",
+      "run_airlock_audit",
+      "inspect_redaction_diff",
+      "adjust_policy_day",
+      "issue_appeal_receipt"
+    ]
+  }
+}

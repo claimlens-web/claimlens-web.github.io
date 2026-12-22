@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "claimlens",
+      "front_man": "claim_triage_concierge",
+      "aliases": [
+        "claimlens",
+        "claim_triage_concierge"
+      ],
+      "url": "claimlens"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
