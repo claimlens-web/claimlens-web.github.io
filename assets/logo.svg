@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="voidGlow" cx="256" cy="240" r="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10E89F" stop-opacity="0.11"/>
+      <stop offset="55%" stop-color="#0B1420" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#05070B" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="chassisFill" x1="256" y1="44" x2="256" y2="468" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111A27"/>
+      <stop offset="48%" stop-color="#0B1018"/>
+      <stop offset="100%" stop-color="#070A10"/>
+    </linearGradient>
+
+    <linearGradient id="chassisRim" x1="256" y1="44" x2="256" y2="468" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D2E8FF" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#94B3D6" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#10E89F" stop-opacity="0.28"/>
+    </linearGradient>
+
+    <linearGradient id="shieldBody" x1="256" y1="104" x2="256" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#13222F"/>
+      <stop offset="55%" stop-color="#0B121B"/>
+      <stop offset="100%" stop-color="#070C13"/>
+    </linearGradient>
+
+    <linearGradient id="emeraldEdge" x1="132" y1="104" x2="380" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7AF7CB"/>
+      <stop offset="35%" stop-color="#10E89F"/>
+      <stop offset="100%" stop-color="#0A9B6C"/>
+    </linearGradient>
+
+    <radialGradient id="coreLens" cx="248" cy="244" r="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E6FFF6"/>
+      <stop offset="42%" stop-color="#10E89F"/>
+      <stop offset="100%" stop-color="#068A5E"/>
+    </radialGradient>
+
+    <filter id="emeraldGlow" filterUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="coreGlow" filterUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Pure Obsidian Void Canvas -->
+  <rect width="512" height="512" fill="#05070B"/>
+  <rect width="512" height="512" fill="url(#voidGlow)"/>
+
+  <!-- Machined Obsidian Titanium Squircle Housing -->
+  <rect x="44" y="44" width="424" height="424" rx="96" fill="url(#chassisFill)" stroke="url(#chassisRim)" stroke-width="4"/>
+  <!-- Flush Top Specular Rim -->
+  <path d="M 148 44 H 364" stroke="#E2F1FF" stroke-opacity="0.34" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- Subtle Inner Telemetry Ring -->
+  <circle cx="256" cy="256" r="176" stroke="#94B3D6" stroke-opacity="0.10" stroke-width="2" stroke-dasharray="6 10"/>
+
+  <!-- Primary Geometric Airlock Shield -->
+  <path
+    d="M 256 102 L 382 152 V 262 C 382 340 328 396 256 422 C 184 396 130 340 130 262 V 152 Z"
+    fill="url(#shieldBody)"
+    stroke="url(#emeraldEdge)"
+    stroke-width="14"
+    stroke-linejoin="round"
+    filter="url(#emeraldGlow)"
+  />
+
+  <!-- Inner Machined Bevel Hairline -->
+  <path
+    d="M 256 124 L 362 166 V 260 C 362 326 316 374 256 398 C 196 374 150 326 150 260 V 166 Z"
+    stroke="#D2E8FF"
+    stroke-opacity="0.18"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Interlocking Optical Airlock Aperture Ring (Dual Segmented Arcs) -->
+  <path
+    d="M 193 224 A 72 72 0 0 1 319 224"
+    stroke="#10E89F"
+    stroke-width="11"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 319 288 A 72 72 0 0 1 193 288"
+    stroke="#D2E8FF"
+    stroke-opacity="0.72"
+    stroke-width="11"
+    stroke-linecap="round"
+  />
+
+  <!-- Precision Reticle Airlock Ticks (4 Cardinal Stops) -->
+  <line x1="256" y1="164" x2="256" y2="188" stroke="#10E89F" stroke-width="8" stroke-linecap="round"/>
+  <line x1="256" y1="324" x2="256" y2="348" stroke="#10E89F" stroke-width="8" stroke-linecap="round"/>
+  <line x1="164" y1="256" x2="188" y2="256" stroke="#D2E8FF" stroke-opacity="0.8" stroke-width="8" stroke-linecap="round"/>
+  <line x1="324" y1="256" x2="348" y2="256" stroke="#D2E8FF" stroke-opacity="0.8" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- Central Cryo Emerald Optical Lens Core -->
+  <circle cx="256" cy="256" r="30" fill="url(#coreLens)" filter="url(#coreGlow)"/>
+  <circle cx="246" cy="246" r="7" fill="#F4F8FC" fill-opacity="0.92"/>
+</svg>

@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClaimLens — Studio Demo Film (1:51 · 1080p)</title>
+  <meta name="description" content="Watch the 111.76-second real-browser demo of ClaimLens and StatutoryRights Desk: reversible browser-local PII airlock, bilingual IPI firewall, dual-origin Open Agentic Web RPC, and 4-segment SHA-256 receipts.">
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <style>
+    :root {
+      --bg-void: #05070b;
+      --bg-surface: #0b1018;
+      --bg-elevated: #101723;
+      --border-hairline: rgba(148, 179, 214, 0.16);
+      --border-specular: rgba(210, 232, 255, 0.28);
+      --text-primary: #f4f8fc;
+      --text-secondary: #94a6bc;
+      --text-muted: #687b92;
+      --emerald: #10e89f;
+      --cyan: #00e5ff;
+      --amber: #ffb020;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 20% 8%, rgba(16, 232, 159, 0.06), transparent 44%),
+        radial-gradient(circle at 82% 12%, rgba(0, 229, 255, 0.05), transparent 40%),
+        var(--bg-void);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      height: 56px;
+      background: rgba(5, 7, 11, 0.86);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .topbar-inner {
+      max-width: 1180px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-primary);
+      text-decoration: none;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: block;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--text-secondary);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      transition: border-color 160ms ease, color 160ms ease;
+    }
+
+    .nav-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--border-specular);
+    }
+
+    .nav-btn.primary {
+      color: var(--emerald);
+      border-color: rgba(16, 232, 159, 0.36);
+      background: rgba(16, 232, 159, 0.08);
+    }
+
+    .nav-btn.cyan {
+      color: var(--cyan);
+      border-color: rgba(0, 229, 255, 0.36);
+      background: rgba(0, 229, 255, 0.08);
+    }
+
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 32px 20px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+
+    .kicker {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-size: clamp(1.55rem, 2.8vw, 2.15rem);
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+
+    .lead {
+      margin-top: 8px;
+      max-width: 720px;
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      line-height: 1.55;
+    }
+
+    .meta-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+    }
+
+    .chip {
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chip.emerald { color: var(--emerald); border-color: rgba(16, 232, 159, 0.35); }
+    .chip.cyan { color: var(--cyan); border-color: rgba(0, 229, 255, 0.35); }
+
+    .player-shell {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-specular);
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65);
+    }
+
+    video {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      display: block;
+      border-radius: 10px;
+      background: #020306;
+    }
+
+    .chapters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+    }
+
+    .chapter-btn {
+      text-align: left;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: border-color 160ms ease, background 160ms ease;
+    }
+
+    .chapter-btn:hover {
+      background: var(--bg-elevated);
+      border-color: rgba(16, 232, 159, 0.42);
+    }
+
+    .chapter-time {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--emerald);
+      margin-bottom: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chapter-title {
+      display: block;
+      font-size: 0.92rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .chapter-desc {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    footer {
+      padding-top: 16px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    footer a {
+      color: var(--text-secondary);
+      text-decoration: none;
+    }
+
+    footer a:hover { color: var(--emerald); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./">
+        <img src="./assets/brand-512.png" alt="ClaimLens emblem">
+        <span>ClaimLens</span>
+      </a>
+      <nav class="nav-links" aria-label="Demo navigation">
+        <a class="nav-btn primary" href="./">Open ClaimLens Light Table (Origin 1)</a>
+        <a class="nav-btn cyan" href="https://statutory-rights-desk.github.io/" target="_blank" rel="noopener noreferrer">StatutoryRights Desk (Origin 2)</a>
+        <a class="nav-btn" href="https://github.com/AshunFeiyu/claimlens" target="_blank" rel="noopener noreferrer">GitHub Source</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="head">
+      <div>
+        <div class="kicker">REAL-BROWSER STUDIO WALKTHROUGH · 1080P 30FPS</div>
+        <h1>ClaimLens + StatutoryRights Desk Demo Film</h1>
+        <p class="lead">
+          Recorded directly from both live HTTPS origins with 0 B raw PII outbound, bilingual IPI airlock defense, Helios Amber cross-origin consent, live RFC 6454 peer RPC, 4-segment SHA-256 receipts, and local appeal letter rehydration.
+        </p>
+      </div>
+      <div class="meta-strip">
+        <span class="chip emerald">1:51 (111.76s &lt; 2:00)</span>
+        <span class="chip cyan">2 Live HTTPS Origins</span>
+        <span class="chip">Burned-In + Optional CC</span>
+      </div>
+    </section>
+
+    <section class="player-shell" aria-label="ClaimLens studio demo video player">
+      <!-- Subtitles are burned into demo.mp4; track intentionally omits `default` to prevent duplicate captions -->
+      <video id="demo-video" controls preload="metadata" playsinline poster="./assets/cover-16x9.png">
+        <source src="./assets/demo.mp4" type="video/mp4">
+        <track kind="subtitles" srclang="en" label="English" src="./assets/demo.vtt">
+        Your browser does not support HTML5 video. Download <a href="./assets/demo.mp4">demo.mp4</a>.
+      </video>
+    </section>
+
+    <section class="chapters" aria-label="Demo chapters">
+      <button type="button" class="chapter-btn" data-seek="0">
+        <span class="chapter-time">0:00 · ACT 1</span>
+        <span class="chapter-title">Cold Open — IPI Halted</span>
+        <span class="chapter-desc">Red-Team prompt injection intercepted inside the browser airlock with 0 B leaked.</span>
+      </button>
+      <button type="button" class="chapter-btn" data-seek="9.3">
+        <span class="chapter-time">0:09 · ACT 2</span>
+        <span class="chapter-title">PII Airlock &amp; US/CN Math</span>
+        <span class="chapter-desc">$12,330 ER EOB diff, $185,200 oncology 72h appeal, and China Day 45 → 112 slider.</span>
+      </button>
+      <button type="button" class="chapter-btn" data-seek="44.2">
+        <span class="chapter-time">0:44 · ACT 3</span>
+        <span class="chapter-title">Dual-Origin RPC &amp; SHA-256</span>
+        <span class="chapter-desc">Helios Amber consent, live Origin 2 peer, 3-layer review dialog, local rehydrate &amp; tamper test.</span>
+      </button>
+      <button type="button" class="chapter-btn" data-seek="84.3">
+        <span class="chapter-time">1:24 · ACT 4</span>
+        <span class="chapter-title">3-Line SDK &amp; Conformance</span>
+        <span class="chapter-desc">@claimlens/pii-airlock, &lt;claim-lens-badge&gt;, 28-check check_site.mjs PASS &amp; 60/60 tests.</span>
+      </button>
+    </section>
+
+    <footer>
+      <span>ClaimLens · Open Agentic Web MVP Profile 0.3 · Static HTTPS · 0 Backend Relay</span>
+      <span>
+        <a href="./assets/demo.mp4" download>Download MP4</a> ·
+        <a href="./assets/demo.vtt" download>Download WebVTT</a> ·
+        <a href="./">Return to Workbench</a>
+      </span>
+    </footer>
+  </main>
+
+  <script>
+    const video = document.getElementById("demo-video");
+    for (const btn of document.querySelectorAll("[data-seek]")) {
+      btn.addEventListener("click", () => {
+        const sec = Number(btn.getAttribute("data-seek") || "0");
+        if (video && Number.isFinite(sec)) {
+          video.currentTime = sec;
+          void video.play();
+        }
+      });
+    }
+  </script>
+</body>
+</html>
