@@ -1,85 +1,85 @@
 WEBVTT
 
 1
-00:00:00.393 --> 00:00:04.526
+00:00:00.373 --> 00:00:04.506
 A prompt injection inside an insurance denial just fired.
 
 2
-00:00:04.848 --> 00:00:08.681
+00:00:04.828 --> 00:00:08.661
 ClaimLens halts it at the airlock with zero bytes leaked.
 
 3
-00:00:09.525 --> 00:00:13.964
-Names, SSNs, and policy IDs stay locked inside your tab.
+00:00:09.488 --> 00:00:15.230
+PII stays locked in-tab while tokens flag $12,330.
 
 4
-00:00:14.286 --> 00:00:20.566
-Only tokens leave, flagging $12,330 in ER overcharges.
+00:00:15.566 --> 00:00:20.915
+Custom EOB paste recomputes $5,300 in live math.
 
 5
-00:00:21.321 --> 00:00:27.807
-Oncology flags $185,200 in annual targeted drug costs.
+00:00:21.622 --> 00:00:26.911
+In China, dragging day 45 past 90 clears waiting-period bars.
 
 6
-00:00:28.130 --> 00:00:33.054
-It highlights 72-hour ACA and 30-day HIPAA deadlines.
+00:00:27.234 --> 00:00:31.786
+Exact cent math flags banned renewals and 38,000 yuan owed.
 
 7
-00:00:33.800 --> 00:00:38.996
-In China, sliding day 45 to 112 clears waiting rules.
-
-8
-00:00:39.318 --> 00:00:43.724
-It catches banned renewals and a 38,000 yuan shortfall.
-
-9
-00:00:44.457 --> 00:00:48.536
+00:00:32.521 --> 00:00:36.600
 A Helios Amber consent card pauses cross-origin calls.
 
-10
-00:00:48.872 --> 00:00:53.250
+8
+00:00:36.936 --> 00:00:41.314
 Inspect the exact zero-PII JSON payload before approval.
 
+9
+00:00:42.004 --> 00:00:46.549
+Origin 2 serves US and China statutes over an open bridge.
+
+10
+00:00:46.858 --> 00:00:51.582
+Watch its zero-PII guard reject a fake SSN with zero echoed.
+
 11
-00:00:53.973 --> 00:00:58.823
-Approval calls StatutoryRights Desk on a second HTTPS origin.
+00:00:52.329 --> 00:00:56.408
+Live deadlines return to Origin 1 across the action bridge.
 
 12
-00:00:59.133 --> 00:01:03.950
-This open bridge serves US and China laws, blocking raw PII.
-
-13
-00:01:04.702 --> 00:01:08.489
-Live deadlines return across the dual-origin action bridge.
-
-14
-00:01:08.838 --> 00:01:12.925
+00:00:56.757 --> 00:01:00.831
 Sealing opens a version-locked review dialog with every field.
 
-15
-00:01:13.677 --> 00:01:19.712
+13
+00:01:01.561 --> 00:01:07.622
 Confirming seals 4 SHA-256 hashes and rehydrates your letter.
 
+14
+00:01:07.997 --> 00:01:11.724
+Flipping one byte trips Tamper Detected on the live badge.
+
+15
+00:01:12.469 --> 00:01:17.839
+Below, replay a 5-beat 2-agent turn with zero API keys.
+
 16
-00:01:20.087 --> 00:01:23.788
-Flipping a single byte fails cryptographic check instantly.
+00:01:18.161 --> 00:01:22.686
+It delegates to StatutoryRights Desk with zero PII in transit.
 
 17
-00:01:24.557 --> 00:01:29.128
-Any agentic site adds our zero-dependency airlock in 3 lines.
+00:01:23.438 --> 00:01:27.943
+Import our live browser ESM airlock and badge with zero build.
 
 18
-00:01:29.437 --> 00:01:34.295
-Add one HTML tag for a live cryptographic telemetry badge.
+00:01:28.252 --> 00:01:33.149
+wrapAgentFetch shields all 13 official LLM providers locally.
 
 19
-00:01:35.033 --> 00:01:39.977
-Both HTTPS origins pass all 28 official conformance checks.
+00:01:33.834 --> 00:01:39.429
+74 tests, 0-warn CI checks, and 18 Gemini tools pass.
 
 20
-00:01:40.326 --> 00:01:44.797
-All 60 automated tests pass with zero backend key relay.
+00:01:39.751 --> 00:01:44.609
+Agent Customs passes, and directory PR 336 is merged.
 
 21
-00:01:45.553 --> 00:01:50.570
+00:01:45.295 --> 00:01:50.312
 ClaimLens and StatutoryRights Desk: live now with zero keys.
