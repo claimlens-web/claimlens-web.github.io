@@ -3,7 +3,10 @@
 // Hooks engine.trace (TraceBus) to animate the SVG airlock topology and Verdict Stream during
 // agent turns while keeping all read actions 100% DOM-pure.
 
+import { wrapAgentFetch } from "./lib/pii-airlock/index.js";
 import { App } from "./src/app-state.js";
+
+const AIRLOCK_FETCH_WRAPPED = Symbol.for("claimlens.airlockFetchWrapped");
 
 export class AssistantMount {
   static GREETING =
@@ -19,7 +22,67 @@ export class AssistantMount {
     },
   };
 
+  /**
+   * Live dogfooding of @claimlens/pii-airlock wrapAgentFetch() around globalThis.fetch
+   * before mounting the Open Agentic Web runtime. Guarded against double-wrapping so
+   * GET/HEAD static assets pass straight through, benign P1/P2/P6 prompts stay byte-for-byte
+   * unchanged, and any raw PII / IPI typed into #ns-input is redacted before leaving the tab.
+   */
+  static installAirlockFetch(target = globalThis, options = {}) {
+    if (!target || typeof target.fetch !== "function") {
+      return null;
+    }
+    if (target.fetch[AIRLOCK_FETCH_WRAPPED]) {
+      return target.fetch;
+    }
+    const wrapped = wrapAgentFetch(target.fetch, {
+      mode: "redact",
+      allowSameOrigin: false,
+      onReceipt: (telemetry) => AssistantMount.handleFetchReceipt(telemetry),
+      ...options,
+    });
+    wrapped[AIRLOCK_FETCH_WRAPPED] = true;
+    target.fetch = wrapped;
+    return wrapped;
+  }
+
+  static handleFetchReceipt(telemetry) {
+    if (!telemetry || (!(telemetry.piiMasked > 0) && !(telemetry.ipiBlocked > 0))) {
+      return;
+    }
+    const host = telemetry.host || telemetry.targetHost || "LLM provider";
+    const parts = [];
+    if (telemetry.piiMasked > 0) parts.push(`${telemetry.piiMasked} PII masked`);
+    if (telemetry.ipiBlocked > 0) parts.push(`${telemetry.ipiBlocked} IPI stripped`);
+    App.page.addTraceEntry(
+      "LLM-AIRLOCK",
+      `${parts.join(", ")} · 0 B raw PII -> ${host}`,
+      telemetry.ipiBlocked > 0 ? "BLOCKED" : "PASS",
+    );
+    if (typeof document !== "undefined" && typeof document.querySelector === "function") {
+      const badge = document.querySelector("#live-claimlens-badge");
+      if (badge && typeof badge.updateTelemetry === "function") {
+        badge.updateTelemetry({
+          status: telemetry.ipiBlocked > 0 ? "blocked" : "protected",
+          piiMasked: telemetry.piiMasked,
+          ipiBlocked: telemetry.ipiBlocked,
+          rawPiiBytes: 0,
+          receiptHash: telemetry.receiptHash || "",
+          originLabel: host,
+        });
+      }
+    }
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(
+        new CustomEvent("claimlens:runtime-trace", {
+          detail: { phase: "note", kind: "llm_airlock_receipt", telemetry },
+        }),
+      );
+    }
+  }
+
   static async start() {
+    AssistantMount.installAirlockFetch();
     const status = document.querySelector("#assistant-status");
     const siteBase = new URL("./", import.meta.url).href;
     try {

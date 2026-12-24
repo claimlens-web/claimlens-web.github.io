@@ -35,7 +35,7 @@ function buildLocalRawTokenLookup(redactionResult) {
   return entries;
 }
 
-function findNonOverlappingSpans(text, entries, ipiPayload) {
+function findNonOverlappingSpans(text, entries, ipiPayload, ipiFragments = []) {
   const spans = [];
 
   if (ipiPayload && text.includes(ipiPayload)) {
@@ -46,6 +46,23 @@ function findNonOverlappingSpans(text, entries, ipiPayload) {
       kind: "ipi",
       text: ipiPayload,
     });
+  } else if (Array.isArray(ipiFragments) && ipiFragments.length > 0) {
+    for (const frag of ipiFragments) {
+      const preview = typeof frag?.preview === "string" ? frag.preview : "";
+      if (!preview || preview.endsWith("…")) continue;
+      const idx = text.indexOf(preview);
+      if (idx === -1) continue;
+      const end = idx + preview.length;
+      const overlaps = spans.some((s) => idx < s.end && end > s.start);
+      if (!overlaps) {
+        spans.push({
+          start: idx,
+          end,
+          kind: "ipi",
+          text: preview,
+        });
+      }
+    }
   }
 
   for (const entry of entries) {
@@ -147,7 +164,12 @@ export class DiffView {
     const rawText = state.rawDocumentText || "";
     const entries = buildLocalRawTokenLookup(state.redactionResult);
     const ipiPayload = state.ipiAttackArmed ? state.caseData?.ipiVector?.payload : null;
-    const spans = findNonOverlappingSpans(rawText, entries, ipiPayload);
+    const spans = findNonOverlappingSpans(
+      rawText,
+      entries,
+      ipiPayload,
+      state.ipiResult?.quarantinedFragments,
+    );
 
     let cursor = 0;
     for (const span of spans) {

@@ -28,6 +28,14 @@ export class ReceiptView {
     this._bindActions();
   }
 
+  isTampered() {
+    return Boolean(this._lastVerification && this._lastVerification.valid === false);
+  }
+
+  resetVerification() {
+    this._lastVerification = null;
+  }
+
   _bindActions() {
     this.el.verifyBtn?.addEventListener("click", () => this.runVerify(false));
     this.el.tamperBtn?.addEventListener("click", () => this.runTamperTest());
@@ -109,7 +117,7 @@ export class ReceiptView {
     this._lastVerification = verification;
     this.render(activeReceipt, verification);
     if (this.onBadgeStatus) {
-      this.onBadgeStatus(verification.valid ? "verified" : "blocked");
+      this.onBadgeStatus(verification.valid ? "verified" : "tampered");
     }
     if (!quiet && this.onLog) {
       this.onLog(
@@ -133,7 +141,7 @@ export class ReceiptView {
     this._lastVerification = verification;
     this.render(activeReceipt, verification);
     if (this.onBadgeStatus) {
-      this.onBadgeStatus(verification.valid ? "verified" : "blocked");
+      this.onBadgeStatus(verification.valid ? "verified" : "tampered");
     }
     if (this.onLog) {
       this.onLog(
@@ -199,5 +207,8 @@ export class ReceiptView {
     }
     this._lastVerification = verification;
     this.render(receipt, verification);
+    if (this.onBadgeStatus) {
+      this.onBadgeStatus(verification.valid ? "verified" : "tampered");
+    }
   }
 }

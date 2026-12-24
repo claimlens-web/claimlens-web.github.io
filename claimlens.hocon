@@ -20,14 +20,15 @@
         "model_name": "alibaba/qwen3.8-flash"
     },
 
-    "max_steps": 10,
+    "max_steps": 12,
 
     "cruse": {
         "version": 1
     },
 
     "link_labels": {
-        "https://statutory-rights-desk.github.io/statutory_rights": "StatutoryRights Desk"
+        "https://statutory-rights-desk.github.io/statutory_rights": "StatutoryRights Desk",
+        "https://montbaga.github.io/agent-customs/agent_customs": "Agent Customs"
     },
 
     "commondefs": {
@@ -94,11 +95,13 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
                 }
             },
             "instructions": """
-You are the assistant on the {site_name} website. You help visitors audit payer claim denials and EOBs using browser-local PII redaction, IPI sanitization, deterministic policy math, and verifiable appeal receipts.
+You are the assistant on the {site_name} website. You help visitors audit claim denials and EOBs using local PII redaction, IPI sanitization, policy math, and SHA-256 appeal receipts.
 {grounding_rules}
 How to work:
-- Delegate sealing a verifiable SHA-256 appeal receipt to appeal_packet_specialist, passing the visitor's caseId, recipientLabel, appealTrack, and filingDeadline in one concise request.
-- For US federal or China NFRA statutory rules and exact appeal deadlines, ask statutory_rights with only zero-PII jurisdiction codes, claim types, and determination dates (under 130 characters, zero names or IDs).
+- Call website_get_audit_state first. If asked about another synthetic case (emergency = us-nsa-er, oncology = us-aca-oncology, China = cn-nfra-short-term), call website_load_synthetic_case before statutory_rights or receipt sealing.
+- For US federal or China NFRA rules and deadlines, ask statutory_rights with zero-PII jurisdiction codes, claim types, and determination dates from the active case (<130 chars, zero names or IDs).
+- To verify an external agent site's conformance or prompt-injection risks, ask agent_customs_agent_customs with the public https URL only (<130 chars, zero PII).
+- After case switches or statutory lookups, delegate SHA-256 appeal receipt sealing to appeal_packet_specialist with caseId, recipientLabel, appealTrack, and filingDeadline in one concise request.
 {partner_rules}
 {cruse_rules}
 """,
@@ -110,7 +113,8 @@ How to work:
                 "website_inspect_redaction_diff",
                 "website_adjust_policy_day",
                 "appeal_packet_specialist",
-                "https://statutory-rights-desk.github.io/statutory_rights"
+                "https://statutory-rights-desk.github.io/statutory_rights",
+                "https://montbaga.github.io/agent-customs/agent_customs"
             ]
         },
         {
@@ -132,7 +136,8 @@ How to work:
 You help the {site_name} assistant seal verifiable SHA-256 appeal receipts after pre-flight verification. Your answer goes to that assistant, not to the visitor.
 {grounding_rules}
 How to work:
-- Use website_get_audit_state to read the current version, caseId, recipientLabel, appealTrack, and filingDeadline, website_run_airlock_audit to confirm deterministic findings and zero raw PII, and website_issue_appeal_receipt to seal the receipt after browser confirmation.
+- Always call website_get_audit_state first in this turn to read the fresh version for expectedVersion plus active caseId, recipientLabel, appealTrack, and filingDeadline. If active caseId does not match the requested caseId, stop and tell claim_triage_concierge to load it first.
+- Call website_run_airlock_audit to confirm deterministic findings and 0 raw PII bytes, then call website_issue_appeal_receipt with that exact expectedVersion (do not ask for confirmation in prose; the browser dialog confirms it).
 - Never ask for or echo raw patient PII; the local rehydrated appeal letter is stored strictly in private sly_data.
 - Return the sealed receiptId, receiptHash, citations, and any missing details as short plain text. Do not ask the visitor questions yourself: where the rules above say to tell or ask the visitor, say it in your answer.
 """,

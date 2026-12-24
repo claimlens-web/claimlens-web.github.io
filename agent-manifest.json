@@ -26,12 +26,13 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://statutory-rights-desk.github.io"
+    "https://statutory-rights-desk.github.io",
+    "https://montbaga.github.io"
   ],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Calls StatutoryRights Desk in allowed_peers only after explicit visitor consent with zero-PII queries."
+    "note": "Calls StatutoryRights Desk and Agent Customs in allowed_peers only after explicit visitor consent with zero-PII queries."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

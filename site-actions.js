@@ -89,8 +89,8 @@ class ClaimLensSiteActions {
           },
           armRedTeamIpi: {
             type: "boolean",
-            default: false,
-            description: "True to inject the case's Red-Team IPI attack vector for airlock quarantine testing.",
+            description:
+              "True to inject the case's Red-Team IPI attack vector for airlock quarantine testing (defaults to false).",
           },
         },
       },
@@ -128,7 +128,7 @@ class ClaimLensSiteActions {
         properties: {
           caseId: {
             type: "string",
-            enum: [...CASE_IDS],
+            enum: [...CASE_IDS, "custom-document"],
             description: "Optional caseId to audit read-only; defaults to the active case.",
           },
           includeRedTeamIpi: {
@@ -171,8 +171,7 @@ class ClaimLensSiteActions {
             type: "integer",
             minimum: 1,
             maximum: 20,
-            default: 12,
-            description: "Maximum placeholder entries to return (1 to 20).",
+            description: "Maximum placeholder entries to return (1 to 20; defaults to 12).",
           },
         },
       },
@@ -226,7 +225,7 @@ class ClaimLensSiteActions {
         properties: {
           caseId: {
             type: "string",
-            enum: [...CASE_IDS],
+            enum: [...CASE_IDS, "custom-document"],
             description: "Active caseId from website_get_audit_state.",
           },
           recipientLabel: {

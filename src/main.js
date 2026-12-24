@@ -9,11 +9,77 @@
  */
 
 import "../lib/pii-airlock/badge.js";
+import { centsToAmount, extractCustomClaimFields, shiftIsoDate } from "../lib/domain-core/index.js";
 import { ActionBridgeClient } from "../runtime/action-transport.js";
 import { appState } from "./app-state.js";
 import { DiffView } from "./diff-view.js";
 import { ReceiptView } from "./receipt-view.js";
 import { TopologyViz } from "./topology-viz.js";
+
+function buildSampleCustomErEob(auditDate) {
+  const detDate = shiftIsoDate(auditDate, -18);
+  return [
+    "SYNTHETIC CUSTOM EOB — OUT-OF-NETWORK EMERGENCY ROOM VISIT",
+    "Patient: Jane Doe",
+    "DOB: 1991-08-22",
+    "SSN: 900-44-7788",
+    "Policy ID: UHC-CA-5520914",
+    "MRN: MRN-308114",
+    "Phone: (415) 555-0142",
+    "Email: jane.doe.demo@example.test",
+    "Emergency Facility: Pacific Harbor Medical Center",
+    `Adverse Determination Date: ${detDate}`,
+    "",
+    "Gross Billed Charges: $9,000.00",
+    "Out-of-Network Patient Responsibility Assessed: $6,200.00",
+    "Plan Qualifying Payment Amount (QPA): $2,500.00",
+    "Remaining In-Network Deductible: $500.00",
+    "In-Network Coinsurance: 20%",
+  ].join("\n");
+}
+
+const RECORDED_REPLAY_BEATS = Object.freeze([
+  {
+    step: 1,
+    actor: "Visitor -> claim_triage_concierge",
+    tool: "Sample Query #3",
+    tone: "emerald",
+    pulse: "byok",
+    body: "\"Ask StatutoryRights Desk for the exact ACA expedited external review and HIPAA record access deadlines for the oncology denial, then issue a verifiable appeal receipt.\"",
+  },
+  {
+    step: 2,
+    actor: "claim_triage_concierge -> Local PII Airlock",
+    tool: "website_load_synthetic_case({ caseId: \"us-aca-oncology\" })",
+    tone: "emerald",
+    pulse: "airlock",
+    body: "Switches active fixture from Case 1 to us-aca-oncology (v2). Browser-local AirlockVault masks 8 PII entities ([PATIENT_1], [SSN_1], [POLICY_ID_1], [MRN_1]) with 0 B raw PII outbound.",
+  },
+  {
+    step: 3,
+    actor: "Helios Amber Consent Card -> StatutoryRights Desk (Origin 2)",
+    tool: "statutory_rights (118 chars · 0 B PII)",
+    tone: "amber",
+    pulse: "peer",
+    body: "Visitor approves zero-PII prompt (US-FED oncology-urgent-denial). Origin 2 answers via Action Bridge: 45 CFR § 147.136 <=72h concurrent expedited IRO review + 45 CFR § 164.524 30-day HIPAA claim file access ($0 retrieval fee).",
+  },
+  {
+    step: 4,
+    actor: "claim_triage_concierge -> appeal_packet_specialist",
+    tool: "to_downstream.sly_data: false -> website_get_audit_state + website_run_airlock_audit",
+    tone: "cyan",
+    pulse: "airlock",
+    body: "Front agent delegates sealing with zero raw PII in transit. Specialist reads fresh expectedVersion (v2) and verifies deterministic exposure ($16,800.00/mo vs $3,800.00 remaining OOP cap, 0 B raw PII).",
+  },
+  {
+    step: 5,
+    actor: "Browser <dialog class=\"assistant-review\"> -> SHA-256 Receipt Seal",
+    tool: "website_issue_appeal_receipt({ caseId: \"us-aca-oncology\", appealTrack: \"expedited-iro\", expectedVersion: 2 })",
+    tone: "emerald",
+    pulse: "receipt",
+    body: "Visitor clicks Confirm on the browser review dialog. Seals 4-segment SHA-256 chainRoot proof (0 B PII) and writes private_rehydrated_letter strictly to tab-local sly_data (stripped from model output).",
+  },
+]);
 
 function byId(id) {
   return document.getElementById(id);
@@ -73,6 +139,9 @@ class ClaimLensWorkbench {
     );
 
     this._pendingConsentPayload = null;
+    this._replayTimer = null;
+    this._replaySubTimer = null;
+    this._replayIndex = 0;
     this._bindControls();
     this._bindRuntimeTraceListener();
     appState.subscribe((eventType) => this.handleStateChange(eventType));
@@ -185,23 +254,100 @@ class ClaimLensWorkbench {
       }
     });
 
-    byId("btn-apply-custom-doc")?.addEventListener("click", () => {
+    byId("btn-load-sample-custom")?.addEventListener("click", () => {
       const textarea = byId("custom-eob-textarea");
       const errEl = byId("paste-error-msg");
-      const res = appState.applyCustomDocument(textarea?.value || "");
+      const sampleText = buildSampleCustomErEob(appState.getEffectiveAuditDate());
+      if (textarea) textarea.value = sampleText;
+      const res = appState.applyCustomDocument(sampleText);
       if (!res.ok) {
         if (errEl) errEl.textContent = res.reason;
         return;
       }
       if (errEl) errEl.textContent = "";
+      this._populateCustomOverrideInputs(res.extractedFields);
+      this.runAirlockVisualAudit();
+    });
+
+    const overrideInputs = [
+      ["custom-gross-input", "grossBilled"],
+      ["custom-payer-input", "payerAssessedOrOffer"],
+      ["custom-allowed-input", "allowedOrSocial"],
+      ["custom-deductible-input", "deductible"],
+    ];
+    for (const [inputId, fieldKey] of overrideInputs) {
+      const inputEl = byId(inputId);
+      const handleOverrideEdit = () => {
+        const errEl = byId("paste-error-msg");
+        if (!appState.customDocumentActive) {
+          const textarea = byId("custom-eob-textarea");
+          const raw = textarea?.value || "";
+          if (raw.trim().length < 10) return;
+          const initRes = appState.applyCustomDocument(raw);
+          if (!initRes.ok) {
+            if (errEl) errEl.textContent = initRes.reason;
+            return;
+          }
+        }
+        const rawVal = inputEl.value.trim();
+        const res = appState.updateCustomOverrides({
+          [fieldKey]: rawVal === "" ? null : rawVal,
+        });
+        if (!res.ok) {
+          if (errEl) errEl.textContent = res.reason;
+          return;
+        }
+        if (errEl) errEl.textContent = "";
+      };
+      inputEl?.addEventListener("input", handleOverrideEdit);
+      inputEl?.addEventListener("change", handleOverrideEdit);
+    }
+
+    byId("btn-apply-custom-doc")?.addEventListener("click", () => {
+      const textarea = byId("custom-eob-textarea");
+      const errEl = byId("paste-error-msg");
+      const rawText = textarea?.value || "";
+      const res = appState.applyCustomDocument(rawText);
+      if (!res.ok) {
+        if (errEl) errEl.textContent = res.reason;
+        return;
+      }
+      if (errEl) errEl.textContent = "";
+      this._populateCustomOverrideInputs(res.extractedFields || extractCustomClaimFields(rawText, { auditDate: appState.getEffectiveAuditDate() }));
       this.diffView.setMainTab("diff");
       this.runAirlockVisualAudit();
     });
 
     byId("btn-restore-synthetic")?.addEventListener("click", () => {
-      appState.loadSyntheticCase({ caseId: appState.caseId, armRedTeamIpi: appState.ipiAttackArmed });
+      appState.loadSyntheticCase({
+        caseId: appState.getLastSyntheticCaseId(),
+        armRedTeamIpi: appState.ipiAttackArmed,
+      });
+      this._clearCustomOverrideInputs();
       this.diffView.setMainTab("diff");
       this.runAirlockVisualAudit();
+    });
+
+    // Conformance-safe Zero-Key Recorded 2-Agent Replay controls (never auto-plays on load)
+    byId("btn-replay-2agent")?.addEventListener("click", () => {
+      this.openRecordedReplay();
+    });
+    byId("btn-replay-next")?.addEventListener("click", () => {
+      this.advanceRecordedReplay(true);
+    });
+    byId("btn-replay-close")?.addEventListener("click", () => {
+      this.closeRecordedReplay();
+    });
+    byId("btn-replay-focus-key")?.addEventListener("click", () => {
+      const settings = document.querySelector("#agent-app .ns-settings");
+      if (settings && "open" in settings) {
+        settings.open = true;
+      }
+      const keyInput = document.querySelector("#ns-key");
+      if (keyInput) {
+        keyInput.scrollIntoView({ behavior: "smooth", block: "center" });
+        keyInput.focus();
+      }
     });
 
     byId("btn-copy-letter")?.addEventListener("click", async () => {
@@ -279,6 +425,10 @@ class ClaimLensWorkbench {
           appState.addTraceEntry("ORIGIN-2", `Assistant approved zero-PII peer call -> ${d.peerOrigin || peerHost}`, "PEER");
         }
         this.renderVerdictStream();
+      } else if (d.kind === "llm_airlock_receipt") {
+        const hostLabel = d.telemetry?.host ? String(d.telemetry.host).slice(0, 18) : "LLM Airlock";
+        this.topology.pulseByokActive({ modelLabel: hostLabel });
+        this.renderVerdictStream();
       } else if (d.phase === "start" && d.kind === "llm_call") {
         this.topology.pulseByokActive({ modelLabel: d.model ? String(d.model).slice(0, 18) : "Direct BYOK" });
       } else if (d.phase === "end" && d.kind === "tool_call" && typeof d.tool === "string") {
@@ -303,10 +453,163 @@ class ClaimLensWorkbench {
   }
 
   handleStateChange(eventType) {
+    if (
+      eventType === "case-loaded" ||
+      eventType === "reset" ||
+      eventType === "custom-document-applied" ||
+      eventType === "custom-overrides-updated" ||
+      eventType === "receipt-issued"
+    ) {
+      this.receiptView.resetVerification();
+    }
     this.renderAll();
     if (eventType === "receipt-issued") {
       this.receiptView.render(appState.lastReceipt, null);
       this.diffView.setMainTab("letter");
+    }
+  }
+
+  _populateCustomOverrideInputs(fields) {
+    if (!fields) return;
+    const map = [
+      ["custom-gross-input", fields.grossBilledCents],
+      ["custom-payer-input", fields.payerAssessedOrOfferCents],
+      ["custom-allowed-input", fields.allowedOrSocialCents],
+      ["custom-deductible-input", fields.deductibleCents],
+    ];
+    for (const [id, cents] of map) {
+      const el = byId(id);
+      if (el) {
+        el.value = Number.isInteger(cents) ? centsToAmount(cents).toFixed(2) : "0.00";
+      }
+    }
+  }
+
+  _clearCustomOverrideInputs() {
+    for (const id of [
+      "custom-gross-input",
+      "custom-payer-input",
+      "custom-allowed-input",
+      "custom-deductible-input",
+    ]) {
+      const el = byId(id);
+      if (el) el.value = "";
+    }
+  }
+
+  _clearReplayTimer() {
+    if (this._replayTimer !== null) {
+      clearTimeout(this._replayTimer);
+      this._replayTimer = null;
+    }
+    if (this._replaySubTimer !== null) {
+      clearTimeout(this._replaySubTimer);
+      this._replaySubTimer = null;
+    }
+  }
+
+  openRecordedReplay() {
+    const drawer = byId("recorded-replay-drawer");
+    const list = byId("replay-beats-list");
+    if (!drawer || !list) return;
+    this._clearReplayTimer();
+    this._replayIndex = 0;
+    list.replaceChildren();
+    drawer.hidden = false;
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) {
+      while (this._replayIndex < RECORDED_REPLAY_BEATS.length) {
+        this._renderReplayBeat(RECORDED_REPLAY_BEATS[this._replayIndex]);
+        this._replayIndex += 1;
+      }
+      this._updateReplayControls();
+      return;
+    }
+    this.advanceRecordedReplay(false);
+  }
+
+  advanceRecordedReplay(manual = false) {
+    this._clearReplayTimer();
+    if (this._replayIndex >= RECORDED_REPLAY_BEATS.length) {
+      this._updateReplayControls();
+      return;
+    }
+    const beat = RECORDED_REPLAY_BEATS[this._replayIndex];
+    this._renderReplayBeat(beat);
+    this._replayIndex += 1;
+    this._updateReplayControls();
+    if (!manual && this._replayIndex < RECORDED_REPLAY_BEATS.length) {
+      this._replayTimer = setTimeout(() => {
+        this._replayTimer = null;
+        this.advanceRecordedReplay(false);
+      }, 1100);
+    }
+  }
+
+  closeRecordedReplay() {
+    this._clearReplayTimer();
+    const drawer = byId("recorded-replay-drawer");
+    if (drawer) drawer.hidden = true;
+  }
+
+  _renderReplayBeat(beat) {
+    const list = byId("replay-beats-list");
+    if (!list || !beat) return;
+    const li = document.createElement("li");
+    li.className = `replay-beat is-${beat.tone}`;
+
+    const head = document.createElement("div");
+    head.className = "replay-beat-head";
+    const actor = document.createElement("span");
+    actor.className = "replay-beat-actor";
+    actor.textContent = `${beat.step}. ${beat.actor}`;
+    const tool = document.createElement("span");
+    tool.className = "replay-beat-tool";
+    tool.textContent = beat.tool;
+    head.append(actor, tool);
+
+    const body = document.createElement("p");
+    body.className = "replay-beat-body";
+    body.textContent = beat.body;
+
+    li.append(head, body);
+    list.append(li);
+
+    const peerHost = hostOf(appState.getStatutoryDeskOrigin());
+    if (beat.pulse === "byok") {
+      this.topology.pulseByokActive({ modelLabel: "Recorded Trace" });
+    } else if (beat.pulse === "airlock") {
+      this.topology.pulseCleanAudit({ piiMasked: 8, peerHost });
+    } else if (beat.pulse === "peer") {
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reducedMotion) {
+        this.topology.pulsePeerApproved({ piiMasked: 8, ipiBlocked: 0, peerHost });
+      } else {
+        this.topology.setAwaitingConsent(true);
+        this._replaySubTimer = setTimeout(() => {
+          this._replaySubTimer = null;
+          this.topology.pulsePeerApproved({ piiMasked: 8, ipiBlocked: 0, peerHost });
+        }, 380);
+      }
+    } else if (beat.pulse === "receipt") {
+      this.topology.pulseCleanAudit({ piiMasked: 8, peerHost });
+    }
+  }
+
+  _updateReplayControls() {
+    const counter = byId("replay-step-counter");
+    const nextBtn = byId("btn-replay-next");
+    if (counter) {
+      counter.textContent = `Beat ${this._replayIndex} / ${RECORDED_REPLAY_BEATS.length}`;
+    }
+    if (nextBtn) {
+      nextBtn.disabled = this._replayIndex >= RECORDED_REPLAY_BEATS.length;
     }
   }
 
@@ -575,11 +878,13 @@ class ClaimLensWorkbench {
     this.renderVerdictStream();
     this.receiptView.render();
     this.updateBadge(
-      state.ipiBlockedCount > 0
-        ? "blocked"
-        : appState.lastReceipt
-          ? "verified"
-          : "protected",
+      this.receiptView.isTampered()
+        ? "tampered"
+        : state.ipiBlockedCount > 0
+          ? "blocked"
+          : appState.lastReceipt
+            ? "verified"
+            : "protected",
       appState.peerResult?.ok ? appState.peerResult.host : "",
     );
   }
