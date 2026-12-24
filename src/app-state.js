@@ -41,6 +41,17 @@ import {
 } from "../lib/domain-core/index.js";
 
 const DEFAULT_STATUTORY_DESK_ORIGIN = "http://localhost:8081";
+const PROD_STATUTORY_DESK_ORIGIN = "https://statutory-rights-desk.github.io";
+
+function resolveInitialStatutoryDeskOrigin() {
+  if (typeof window !== "undefined" && window.location) {
+    const host = String(window.location.hostname || "").toLowerCase();
+    if (host && host !== "127.0.0.1" && host !== "localhost" && host !== "::1" && host !== "[::1]") {
+      return PROD_STATUTORY_DESK_ORIGIN;
+    }
+  }
+  return DEFAULT_STATUTORY_DESK_ORIGIN;
+}
 const POLICY_VERSION = "1.0.0";
 const CUSTOM_CASE_ID = "custom-document";
 const RECEIPT_CASE_IDS = Object.freeze([...CASE_IDS, CUSTOM_CASE_ID]);
@@ -177,7 +188,7 @@ export class ClaimLensState {
     this._listeners = new Set();
     this._privateLetters = new Map(); // receiptHash -> rehydrated letter (tab-memory ONLY)
     this._auditDateOverride = null;
-    this._statutoryDeskOrigin = DEFAULT_STATUTORY_DESK_ORIGIN;
+    this._statutoryDeskOrigin = resolveInitialStatutoryDeskOrigin();
     this._manifestLoaded = false;
 
     this.stateVersion = 1;
@@ -232,8 +243,13 @@ export class ClaimLensState {
 
   setStatutoryDeskOrigin(origin) {
     if (typeof origin === "string" && /^https?:\/\/[^/\s]+$/i.test(origin.trim())) {
-      this._statutoryDeskOrigin = origin.trim().replace(/\/+$/, "");
+      const next = origin.trim().replace(/\/+$/, "");
+      const changed = next !== this._statutoryDeskOrigin;
+      this._statutoryDeskOrigin = next;
       this._manifestLoaded = true;
+      if (changed) {
+        this._notify("peer-origin-updated", { origin: next });
+      }
     }
   }
 

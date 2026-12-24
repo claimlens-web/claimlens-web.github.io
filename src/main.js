@@ -69,7 +69,7 @@ const RECORDED_REPLAY_BEATS = Object.freeze([
     tool: "to_downstream.sly_data: false -> website_get_audit_state + website_run_airlock_audit",
     tone: "cyan",
     pulse: "airlock",
-    body: "Front agent delegates sealing with zero raw PII in transit. Specialist reads fresh expectedVersion (v2) and verifies deterministic exposure ($16,800.00/mo vs $3,800.00 remaining OOP cap, 0 B raw PII).",
+    body: "Front agent delegates sealing with zero raw PII in transit. Specialist reads fresh expectedVersion (v2) and verifies deterministic exposure ($15,800.00/mo vs $4,400.00 remaining OOP cap, $185,200.00 12-month protected exposure, 0 B raw PII).",
   },
   {
     step: 5,
@@ -148,6 +148,7 @@ class ClaimLensWorkbench {
   }
 
   async init() {
+    await appState.resolveStatutoryDeskOrigin();
     const params = new URLSearchParams(window.location.search);
     const auditDate = params.get("auditDate");
     if (auditDate) {
@@ -856,7 +857,12 @@ class ClaimLensWorkbench {
       peerBtn.classList.toggle("is-verified", Boolean(appState.peerResult?.ok));
     }
 
-    // Topology chips
+    // Topology chips & peer host label
+    this.topology.updateLabels({
+      piiMasked: state.piiMaskedCount,
+      ipiBlocked: state.ipiBlockedCount,
+      peerHost: hostOf(appState.getStatutoryDeskOrigin()),
+    });
     const chipPii = byId("chip-pii-masked");
     if (chipPii) chipPii.textContent = `PII Masked: ${state.piiMaskedCount}`;
     const chipIpi = byId("chip-ipi-blocked");

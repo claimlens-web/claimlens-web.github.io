@@ -79,7 +79,7 @@ export class TopologyViz {
     };
     setSub("node-airlock-sub", `${piiMasked} Masked · 0 B Out`);
     setSub("node-quarantine-sub", ipiBlocked > 0 ? `${ipiBlocked} Vector(s) Held` : "0 Threats");
-    setSub("node-peer-sub", peerHost.length > 20 ? `${peerHost.slice(0, 19)}…` : peerHost);
+    setSub("node-peer-sub", peerHost.length > 33 ? `${peerHost.slice(0, 32)}…` : peerHost);
     setSub("node-byok-sub", byokLabel);
   }
 
